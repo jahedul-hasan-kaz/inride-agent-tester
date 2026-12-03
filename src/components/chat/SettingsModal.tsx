@@ -96,7 +96,7 @@ export function SettingsModal(p: SettingsModalProps) {
                   hint={
                     s.guardReasoningEffort === 'none'
                       ? 'Fastest (~0.5s). Llama Guard always runs this way.'
-                      : 'Granite Guardian only: ~10x slower. The Reasoning field below is the conversation model's.'
+                      : 'Granite Guardian only: ~10x slower. The Reasoning field below is for the conversation model.'
                   }
                 />
               )}
