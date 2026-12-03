@@ -48,7 +48,9 @@ export function Composer(p: Props) {
     `Agent: ${p.agent?.label ?? s.agent ?? '—'}`,
     `Model: ${s.model ?? '—'}`,
     `Reasoning: ${s.reasoningEffort}`,
-    s.guardModel ? `Guard: ${s.guardModel}` : null,
+    s.guardModel
+      ? `Guard: ${s.guardModel}${s.guardReasoningEffort !== 'none' ? ` (${s.guardReasoningEffort})` : ''}`
+      : null,
     s.store && p.hasThread ? 'Saving to log' : null,
   ]
     .filter(Boolean)

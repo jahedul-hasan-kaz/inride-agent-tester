@@ -87,6 +87,19 @@ export function SettingsModal(p: SettingsModalProps) {
                 onChange={(v) => p.update({ guardModel: v || null })}
                 options={[{ value: '', label: 'Off' }, ...p.guards.map((g) => ({ value: g.id, label: g.id }))]}
               />
+              {s.guardModel && (
+                <SelectField
+                  label="Guard reasoning"
+                  value={s.guardReasoningEffort}
+                  onChange={(v) => p.update({ guardReasoningEffort: v as ReasoningEffort })}
+                  options={REASONING.map((r) => ({ value: r, label: r }))}
+                  hint={
+                    s.guardReasoningEffort === 'none'
+                      ? 'Fastest (~0.5s). Llama Guard always runs this way.'
+                      : 'Granite Guardian only: ~10x slower. The Reasoning field below is the conversation model's.'
+                  }
+                />
+              )}
               <SelectField
                 label="Reasoning"
                 value={s.reasoningEffort}

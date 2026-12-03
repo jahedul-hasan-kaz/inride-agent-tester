@@ -22,7 +22,7 @@ export interface GuardResult {
   latency_ms: number
   error: string | null
   blocked: boolean
-  leads_block_id: string | null
+  leads_guard_id: string | null
 }
 export interface Routing {
   outcome: string

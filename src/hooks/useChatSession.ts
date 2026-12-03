@@ -54,6 +54,7 @@ export function buildRequest(ctx: SendContext, messages: ChatMessage[]): ChatReq
   if (s.guardModel) {
     body.is_guard_apply = true
     body.guard_model = s.guardModel
+    body.guard_reasoning_effort = s.guardReasoningEffort
   }
   body.record_opt_out = s.recordOptOut
   body.opt_out_gate = s.optOutGate

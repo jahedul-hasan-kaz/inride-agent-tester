@@ -7,7 +7,8 @@ export interface ChatSettings {
   agent: string | null
   model: string | null
   guardModel: string | null // null = Off
-  reasoningEffort: ReasoningEffort
+  reasoningEffort: ReasoningEffort // the conversation model's
+  guardReasoningEffort: ReasoningEffort // the guard model's only (Granite Guardian; Llama Guard ignores it)
   temperature: number | null // null = leave out of the request
   topP: number | null
   topK: number | null
@@ -31,6 +32,7 @@ export const DEFAULT_SETTINGS: ChatSettings = {
   model: null,
   guardModel: null,
   reasoningEffort: 'none',
+  guardReasoningEffort: 'none',
   temperature: 0.8,
   topP: 0.95,
   topK: 30,
