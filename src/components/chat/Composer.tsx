@@ -47,9 +47,8 @@ export function Composer(p: Props) {
   const summary = [
     `Agent: ${p.agent?.label ?? s.agent ?? '—'}`,
     `Model: ${s.model ?? '—'}`,
-    `Reasoning: ${s.reasoningEffort}`,
     s.guardModel
-      ? `Guard: ${s.guardModel}${s.guardReasoningEffort !== 'none' ? ` (${s.guardReasoningEffort})` : ''}`
+      ? `Guard: ${s.guardModel}`
       : null,
     p.serverWrites && p.hasThread ? 'Server writes on' : null,
   ]

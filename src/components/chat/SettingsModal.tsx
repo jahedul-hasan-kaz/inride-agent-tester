@@ -2,12 +2,10 @@ import { useEffect, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import type { AgentInfo, GuardModelInfo, ModelInfo, NodeInput } from '@/lib/api'
-import { REASONING_HINTS, UUID_RE, type ChatSettings, type ReasoningEffort } from '@/lib/settings'
+import { UUID_RE, type ChatSettings } from '@/lib/settings'
 import { cn } from '@/lib/utils'
 import { Button, Input } from '../ui/primitives'
 import { WorkflowPanel } from './WorkflowPanel'
-
-const REASONING: ReasoningEffort[] = ['none', 'low', 'medium', 'high']
 
 export interface SettingsModalProps {
   settings: ChatSettings
@@ -88,26 +86,6 @@ export function SettingsModal(p: SettingsModalProps) {
                 options={[{ value: '', label: 'Server default' }, ...p.guards.map((g) => ({ value: g.id, label: g.id }))]}
                 hint="Used only when the server's guard is on (ai-agent-config general.is_guard_apply)."
               />
-              {p.guards.length > 0 && (
-                <SelectField
-                  label="Guard reasoning"
-                  value={s.guardReasoningEffort}
-                  onChange={(v) => p.update({ guardReasoningEffort: v as ReasoningEffort })}
-                  options={REASONING.map((r) => ({ value: r, label: r }))}
-                  hint={
-                    s.guardReasoningEffort === 'none'
-                      ? 'Fastest (~0.5s). Llama Guard always runs this way.'
-                      : 'Granite Guardian only: ~10x slower. The Reasoning field below is for the conversation model.'
-                  }
-                />
-              )}
-              <SelectField
-                label="Reasoning"
-                value={s.reasoningEffort}
-                onChange={(v) => p.update({ reasoningEffort: v as ReasoningEffort })}
-                options={REASONING.map((r) => ({ value: r, label: r }))}
-                hint={REASONING_HINTS[s.reasoningEffort]}
-              />
             </div>
           </Section>
 
@@ -127,8 +105,8 @@ export function SettingsModal(p: SettingsModalProps) {
           </Section>
 
           <p className="rounded-lg border border-line bg-subtle px-3 py-2 text-[11px] text-muted">
-            Set on the server, not here: sampling (temperature, top_p, top_k), max_tokens and empty_retries are per
-            model; the model guard, saving, tool writes and &lt;NOOP&gt; re-routing are <span className="font-mono">general</span>{' '}
+            Set on the server, not here: sampling (temperature, top_p, top_k), max_tokens, reasoning_effort and
+            empty_retries are per model; the model guard, saving, tool writes and &lt;NOOP&gt; re-routing are <span className="font-mono">general</span>{' '}
             switches in ai-agent-config.
           </p>
 

@@ -52,9 +52,7 @@ export function buildRequest(ctx: SendContext, messages: ChatMessage[]): ChatReq
   if (ctx.nodeData) body.node_data = ctx.nodeData
   // Used only when the server's guard is on (ai-agent-config general.is_guard_apply); unset: its first guard model.
   if (s.guardModel) body.guard_model = s.guardModel
-  body.guard_reasoning_effort = s.guardReasoningEffort
-  body.reasoning_effort = s.reasoningEffort
-  // temperature, top_p, top_k, max_tokens and empty_retries are per model in ai-agent-config, not request fields.
+  // temperature, top_p, top_k, max_tokens, reasoning_effort and empty_retries are per model in ai-agent-config, not request fields.
   // No stop / response_format: the server always replies in plain text.
   return body
 }
