@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ShieldAlert } from 'lucide-react'
 import { useAgents, useGuardModels, useModels } from '@/hooks/queries'
 import { useApiMode } from '@/hooks/useApiMode'
@@ -12,7 +12,7 @@ import { Composer } from './Composer'
 import { TestSession } from './TestSession'
 
 export function ChatArea({ thread }: { thread: SelectedThread | null }) {
-  const { baseUrl, isProduction } = useEnvironment()
+  const { baseUrl, isProduction, serverWrites } = useEnvironment()
   const { apiMode, apiKey } = useApiMode()
   const models = useModels(baseUrl)
   const agents = useAgents(baseUrl)
@@ -20,7 +20,6 @@ export function ChatArea({ thread }: { thread: SelectedThread | null }) {
 
   const [saved, setSaved] = useState<ChatSettings>(loadSettings)
   const [nodeTexts, setNodeTexts] = useState(loadNodeData)
-  const confirmed = useRef(new Set<string>())
 
   const update = (p: Partial<ChatSettings>) =>
     setSaved((prev) => {
@@ -47,28 +46,17 @@ export function ChatArea({ thread }: { thread: SelectedThread | null }) {
   const resetKey = `${baseUrl}|${thread?.tenantId}|${thread?.key}|${thread?.channel}`
   const session = useChatSession(resetKey)
 
-  const ctx: SendContext = { baseUrl, apiMode, apiKey, thread, settings, nodeData }
+  const ctx: SendContext = { baseUrl, apiMode, apiKey, thread, settings, nodeData, serverWrites }
 
-  const storeOn = settings.store && !!thread
+  // Saving and tool writes are the server's general.is_write; the tester can only show it.
+  const writesOn = serverWrites === true && !!thread
 
   let blockedReason: string | null = null
   if (apiMode && !apiKey) blockedReason = 'API mode: enter an API key in the header first.'
   else if (models.isError) blockedReason = `Could not load models: ${models.error.message}`
   else if (!settings.model) blockedReason = models.isPending ? 'Loading models…' : 'No model available.'
 
-  /** In production, confirm the first time a database-writing option is switched on. */
-  function confirmWrite(flag: 'store' | 'recordOptOut', on: boolean): boolean {
-    if (!on || !isProduction || confirmed.current.has(flag)) return true
-    const msg =
-      flag === 'store'
-        ? 'This is PRODUCTION.\n\n"Saving to log" writes your test message and the agent reply into the real dealership message log.\n\nTurn it on?'
-        : 'This is PRODUCTION.\n\n"Recording opt-outs" writes opt-outs and do-not-contact records to the real database when a message looks like STOP / unsubscribe / wrong number.\n\nTurn it on?'
-    const ok = window.confirm(msg)
-    if (ok) confirmed.current.add(flag)
-    return ok
-  }
-
-  const prodWrites = isProduction && (storeOn || settings.recordOptOut)
+  const prodWrites = isProduction && writesOn
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -76,24 +64,14 @@ export function ChatArea({ thread }: { thread: SelectedThread | null }) {
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-warn-line bg-warn-soft px-4 py-1.5 text-xs text-warn">
           <ShieldAlert className="h-4 w-4 shrink-0" />
           <span>
-            <b>Production:</b>{' '}
-            {[
-              storeOn && 'Saving to log is ON (messages are written to the real message log)',
-              settings.recordOptOut && 'Recording opt-outs is ON (opt-out messages write do-not-contact records)',
-            ]
-              .filter(Boolean)
-              .join(' · ')}
+            <b>Production:</b> the server writes (general.is_write is on): your test messages and the replies are
+            saved to the real message log, and tools can book, update mileage or page the dealer.
           </span>
-          {settings.recordOptOut && (
-            <button className="ml-auto shrink-0 underline" onClick={() => update({ recordOptOut: false })}>
-              Turn off opt-out recording
-            </button>
-          )}
         </div>
       )}
       <div className="min-h-0 flex-1">
         <Conversation thread={thread} hasTestTurns={session.turns.length > 0}>
-          <TestSession turns={session.turns} storeOn={storeOn} busy={session.busy} onRetry={() => session.retry(ctx)} />
+          <TestSession turns={session.turns} writesOn={writesOn} busy={session.busy} onRetry={() => session.retry(ctx)} />
         </Conversation>
       </div>
       <Composer
@@ -127,8 +105,7 @@ export function ChatArea({ thread }: { thread: SelectedThread | null }) {
           )) return
           session.reset()
         }}
-        onToggleStore={(on) => confirmWrite('store', on) && update({ store: on })}
-        onToggleRecordOptOut={(on) => confirmWrite('recordOptOut', on) && update({ recordOptOut: on })}
+        serverWrites={serverWrites}
       />
     </div>
   )

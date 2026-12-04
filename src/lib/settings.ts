@@ -1,29 +1,14 @@
 import { loadJSON, saveJSON } from './storage'
 
 export type ReasoningEffort = 'none' | 'low' | 'medium' | 'high'
-export type ResponseFormatType = 'text' | 'json_object' | 'json_schema'
 
 export interface ChatSettings {
   agent: string | null
   model: string | null
-  guardModel: string | null // null = Off
+  guardModel: string | null // null = the server's default guard model (used only when the server's guard is on)
   reasoningEffort: ReasoningEffort // the conversation model's
   guardReasoningEffort: ReasoningEffort // the guard model's only (Granite Guardian; Llama Guard ignores it)
-  temperature: number | null // null = leave out of the request
-  topP: number | null
-  topK: number | null
-  maxTokens: number | null
-  emptyRetries: number
-  store: boolean
-  recordOptOut: boolean
-  useTools: boolean
-  optOutGate: boolean
-  rerouteNoop: boolean
-  stop: string[]
-  responseFormat: ResponseFormatType
-  jsonSchemaName: string
-  jsonSchema: string
-  jsonSchemaStrict: boolean
+  cadenceId: string // '' = not sent; stored on the saved rows when the server writes
   stream: boolean
 }
 
@@ -33,21 +18,7 @@ export const DEFAULT_SETTINGS: ChatSettings = {
   guardModel: null,
   reasoningEffort: 'none',
   guardReasoningEffort: 'none',
-  temperature: 0.8,
-  topP: 0.95,
-  topK: 30,
-  maxTokens: 2000,
-  emptyRetries: 3,
-  store: false,
-  recordOptOut: true,
-  useTools: true,
-  optOutGate: true,
-  rerouteNoop: true,
-  stop: [],
-  responseFormat: 'text',
-  jsonSchemaName: 'reply',
-  jsonSchema: '{\n  "type": "object",\n  "properties": {}\n}',
-  jsonSchemaStrict: false,
+  cadenceId: '',
   stream: true,
 }
 
@@ -61,9 +32,13 @@ export const REASONING_HINTS: Record<ReasoningEffort, string> = {
 export function loadSettings(): ChatSettings {
   const saved = loadJSON<Partial<ChatSettings>>('chatSettings', {})
   const s = { ...DEFAULT_SETTINGS, ...(saved && typeof saved === 'object' ? saved : {}) }
-  if (!Array.isArray(s.stop)) s.stop = []
-  return s
+  if (typeof s.cadenceId !== 'string') s.cadenceId = ''
+  // Keep only current settings: older versions saved switches the server now owns (ai-agent-config).
+  const known = Object.keys(DEFAULT_SETTINGS) as (keyof ChatSettings)[]
+  return Object.fromEntries(known.map((k) => [k, s[k]])) as unknown as ChatSettings
 }
+
+export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export function saveSettings(s: ChatSettings) {
   saveJSON('chatSettings', s)

@@ -25,8 +25,8 @@ interface Props {
   onSend: (text: string) => void
   onStop: () => void
   onNewSession: () => void
-  onToggleStore: (on: boolean) => void
-  onToggleRecordOptOut: (on: boolean) => void
+  /** The server's general.is_write (from /health). */
+  serverWrites: boolean | null
 }
 
 export function Composer(p: Props) {
@@ -51,7 +51,7 @@ export function Composer(p: Props) {
     s.guardModel
       ? `Guard: ${s.guardModel}${s.guardReasoningEffort !== 'none' ? ` (${s.guardReasoningEffort})` : ''}`
       : null,
-    s.store && p.hasThread ? 'Saving to log' : null,
+    p.serverWrites && p.hasThread ? 'Server writes on' : null,
   ]
     .filter(Boolean)
     .join(' · ')
@@ -136,8 +136,7 @@ export function Composer(p: Props) {
           onNodeText={p.onNodeText}
           nodeDataError={p.nodeDataError}
           hasThread={p.hasThread}
-          onToggleStore={p.onToggleStore}
-          onToggleRecordOptOut={p.onToggleRecordOptOut}
+          serverWrites={p.serverWrites}
           onClose={() => setSettingsOpen(false)}
         />
       )}

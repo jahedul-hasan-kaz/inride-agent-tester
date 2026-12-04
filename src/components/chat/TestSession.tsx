@@ -7,19 +7,19 @@ import { Button, Spinner } from '../ui/primitives'
 
 interface Props {
   turns: Turn[]
-  storeOn: boolean
+  writesOn: boolean
   busy: boolean
   onRetry: () => void
 }
 
-export function TestSession({ turns, storeOn, busy, onRetry }: Props) {
+export function TestSession({ turns, writesOn, busy, onRetry }: Props) {
   if (turns.length === 0) return null
   return (
     <div className="space-y-2 pt-2">
       <div className="flex items-center gap-2 py-2 text-[11px] font-semibold uppercase tracking-wider text-brand-text">
         <div className="h-px flex-1 bg-gradient-to-r from-transparent to-brand-line" />
         Test session
-        {storeOn && <span className="rounded-full border border-warn-line bg-warn-soft px-2 py-0.5 text-warn">saving to log</span>}
+        {writesOn && <span className="rounded-full border border-warn-line bg-warn-soft px-2 py-0.5 text-warn">server writes on</span>}
         <div className="h-px flex-1 bg-gradient-to-l from-transparent to-brand-line" />
       </div>
       {turns.map((t, i) => (

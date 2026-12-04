@@ -1,8 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import type { AgentInfo, GuardModelInfo, ModelInfo, NodeInput } from '@/lib/api'
-import { REASONING_HINTS, type ChatSettings, type ReasoningEffort } from '@/lib/settings'
+import { REASONING_HINTS, UUID_RE, type ChatSettings, type ReasoningEffort } from '@/lib/settings'
 import { cn } from '@/lib/utils'
 import { Button, Input } from '../ui/primitives'
 import { WorkflowPanel } from './WorkflowPanel'
@@ -20,8 +20,8 @@ export interface SettingsModalProps {
   onNodeText: (node: string, text: string) => void
   nodeDataError: string | null
   hasThread: boolean
-  onToggleStore: (on: boolean) => void
-  onToggleRecordOptOut: (on: boolean) => void
+  /** The server's general.is_write: true = writes, false = dry run, null = unknown. */
+  serverWrites: boolean | null
   onClose: () => void
 }
 
@@ -82,12 +82,13 @@ export function SettingsModal(p: SettingsModalProps) {
                 hint={model ? `${model.type} · ${model.provider} · ${model.model}` : undefined}
               />
               <SelectField
-                label="Model guard"
+                label="Guard model"
                 value={s.guardModel ?? ''}
                 onChange={(v) => p.update({ guardModel: v || null })}
-                options={[{ value: '', label: 'Off' }, ...p.guards.map((g) => ({ value: g.id, label: g.id }))]}
+                options={[{ value: '', label: 'Server default' }, ...p.guards.map((g) => ({ value: g.id, label: g.id }))]}
+                hint="Used only when the server's guard is on (ai-agent-config general.is_guard_apply)."
               />
-              {s.guardModel && (
+              {p.guards.length > 0 && (
                 <SelectField
                   label="Guard reasoning"
                   value={s.guardReasoningEffort}
@@ -111,21 +112,8 @@ export function SettingsModal(p: SettingsModalProps) {
           </Section>
 
           <Section title="Database writes">
-            <CheckRow
-              label="Saving to log"
-              checked={s.store && p.hasThread}
-              disabled={!p.hasThread}
-              danger
-              hint={p.hasThread ? 'Writes the customer message and the reply into the real message log' : 'Pick a customer first'}
-              onChange={p.onToggleStore}
-            />
-            <CheckRow
-              label="Recording opt-outs"
-              checked={s.recordOptOut}
-              danger
-              hint="Off: opt-outs are still detected and answered, but nothing is written to the database"
-              onChange={p.onToggleRecordOptOut}
-            />
+            <ServerWrites on={p.serverWrites} />
+            <CadenceField value={s.cadenceId} disabled={!p.hasThread} onChange={(v) => p.update({ cadenceId: v })} />
           </Section>
 
           <Section title={`Workflow data${inputs.length ? ` (${filled}/${inputs.length})` : ''}`}>
@@ -138,27 +126,11 @@ export function SettingsModal(p: SettingsModalProps) {
             />
           </Section>
 
-          <Section title="Sampling">
-            <div className="grid gap-3 sm:grid-cols-3">
-              <NumField label="temperature" hint="0 to 2" value={s.temperature} min={0} max={2} step={0.1}
-                onChange={(v) => p.update({ temperature: v })} />
-              <NumField label="top_p" hint="above 0, up to 1" value={s.topP} min={0.01} max={1} step={0.05}
-                onChange={(v) => p.update({ topP: v })} />
-              <NumField label="top_k" hint="1 to 1000; some servers only" value={s.topK} min={1} max={1000} step={1} integer
-                onChange={(v) => p.update({ topK: v })} />
-            </div>
-            <p className="text-[11px] text-muted">Clear a value to leave it out of the request.</p>
-          </Section>
-
-          <Section title="Generation">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <NumField label="max_tokens" hint="1 to 32000" value={s.maxTokens} min={1} max={32000} step={100} integer
-                onChange={(v) => p.update({ maxTokens: v })} />
-              <NumField label="empty_retries" hint="Re-asks after an empty reply, 0 to 10" value={s.emptyRetries}
-                min={0} max={10} step={1} integer clearable={false}
-                onChange={(v) => p.update({ emptyRetries: v ?? 3 })} />
-            </div>
-          </Section>
+          <p className="rounded-lg border border-line bg-subtle px-3 py-2 text-[11px] text-muted">
+            Set on the server, not here: sampling (temperature, top_p, top_k), max_tokens and empty_retries are per
+            model; the model guard, saving, tool writes and &lt;NOOP&gt; re-routing are <span className="font-mono">general</span>{' '}
+            switches in ai-agent-config.
+          </p>
 
           <Section title="Advanced">
             <Advanced s={s} update={p.update} />
@@ -205,154 +177,50 @@ function SelectField(props: {
   )
 }
 
-function CheckRow(props: {
-  label: string
-  checked: boolean
-  disabled?: boolean
-  danger?: boolean
-  hint: string
-  onChange: (v: boolean) => void
-}) {
+function ServerWrites({ on }: { on: boolean | null }) {
+  const text =
+    on === true
+      ? 'On: each reply and the customer message are saved to the message log, and tools write (bookings, mileage, escalations).'
+      : on === false
+        ? 'Off (dry run): nothing is saved; tools report what they would write.'
+        : 'Unknown: the server has no database or did not report it.'
   return (
-    <label className={cn('flex items-start gap-2 text-sm', props.disabled && 'opacity-60')}>
-      <input
-        type="checkbox"
-        className="mt-1 accent-current"
-        checked={props.checked}
-        disabled={props.disabled}
-        onChange={(e) => props.onChange(e.target.checked)}
-      />
-      <span className="min-w-0">
-        <span className={cn('text-sm font-medium', props.checked && props.danger && 'text-warn')}>{props.label}</span>
-        <span className="block break-words text-[11px] text-muted">{props.hint}</span>
-      </span>
-    </label>
+    <div className="text-sm">
+      <span className={cn('font-medium', on && 'text-warn')}>Server writes: {on === true ? 'on' : on === false ? 'off' : 'unknown'}</span>
+      <span className="block break-words text-[11px] text-muted">{text} Set by ai-agent-config general.is_write.</span>
+    </div>
   )
 }
 
-function NumField(props: {
-  label: string
-  hint: string
-  value: number | null
-  min: number
-  max: number
-  step: number
-  integer?: boolean
-  clearable?: boolean
-  onChange: (v: number | null) => void
-}) {
-  // Local draft so partial input (e.g. "0.") isn't clobbered while typing.
-  const [draft, setDraft] = useState(props.value == null ? '' : String(props.value))
-  const n = Number(draft)
-  const invalid =
-    draft !== '' && (Number.isNaN(n) || n < props.min || n > props.max || (props.integer && !Number.isInteger(n)))
+function CadenceField({ value, disabled, onChange }: { value: string; disabled: boolean; onChange: (v: string) => void }) {
+  const v = value.trim()
+  const invalid = v !== '' && !UUID_RE.test(v)
   return (
-    <label className="block min-w-0">
-      <span className="flex items-baseline justify-between gap-2 text-xs">
-        <span className="font-mono font-medium">{props.label}</span>
-        {props.clearable !== false && props.value != null && (
-          <button
-            className="text-[11px] text-brand-text hover:underline"
-            onClick={(e) => {
-              e.preventDefault()
-              setDraft('')
-              props.onChange(null)
-            }}
-          >
-            clear
-          </button>
-        )}
-      </span>
+    <label className={cn('block', disabled && 'opacity-60')}>
+      <span className="font-mono text-xs font-medium">cadence_id</span>
+      <span className="text-[11px] text-muted"> (optional)</span>
       <Input
-        type="number"
-        className={cn('mt-0.5 h-8', invalid && 'border-danger-line')}
-        value={draft}
-        min={props.min}
-        max={props.max}
-        step={props.step}
-        placeholder="not set"
-        onChange={(e) => {
-          const v = e.target.value
-          setDraft(v)
-          if (v === '') {
-            if (props.clearable !== false) props.onChange(null)
-            return
-          }
-          const x = Number(v)
-          if (!Number.isNaN(x) && x >= props.min && x <= props.max && (!props.integer || Number.isInteger(x)))
-            props.onChange(x)
-        }}
+        className={cn('mt-0.5 h-8 font-mono text-xs', invalid && 'border-danger-line')}
+        value={value}
+        disabled={disabled}
+        placeholder="00000000-0000-0000-0000-000000000000"
+        onChange={(e) => onChange(e.target.value)}
       />
-      <span className={cn('mt-0.5 block break-words text-[11px]', invalid ? 'text-danger' : 'text-muted')}>{props.hint}</span>
+      <span className={cn('mt-0.5 block text-[11px]', invalid ? 'text-danger' : 'text-muted')}>
+        {invalid ? 'Not a UUID: it will not be sent.' : disabled ? 'Pick a customer first.' : 'Stored on the saved rows when the server writes.'}
+      </span>
     </label>
   )
 }
 
 function Advanced({ s, update }: { s: ChatSettings; update: (p: Partial<ChatSettings>) => void }) {
-  let schemaErr: string | null = null
-  if (s.responseFormat === 'json_schema') {
-    try {
-      const v = JSON.parse(s.jsonSchema)
-      if (typeof v !== 'object' || v === null || Array.isArray(v)) schemaErr = 'Schema must be a JSON object.'
-    } catch (e) {
-      schemaErr = (e as Error).message
-    }
-  }
-  const Check = (props: { k: 'useTools' | 'optOutGate' | 'rerouteNoop' | 'stream'; label: string; hint: string }) => (
+  return (
     <label className="flex items-start gap-2 text-sm">
-      <input type="checkbox" className="mt-1" checked={s[props.k]} onChange={(e) => update({ [props.k]: e.target.checked })} />
+      <input type="checkbox" className="mt-1" checked={s.stream} onChange={(e) => update({ stream: e.target.checked })} />
       <span className="min-w-0">
-        <span className="font-mono text-xs font-medium">{props.label}</span>
-        <span className="block break-words text-[11px] text-muted">{props.hint}</span>
+        <span className="font-mono text-xs font-medium">stream</span>
+        <span className="block break-words text-[11px] text-muted">Server-Sent Events. Off: one JSON response.</span>
       </span>
     </label>
-  )
-  return (
-    <div className="space-y-3">
-      <Check k="useTools" label="use_tools" hint="Off: the agent answers from its prompt alone." />
-      <Check k="optOutGate" label="opt_out_gate" hint="Off: skip the opt-out check entirely." />
-      <Check k="rerouteNoop" label="reroute_noop" hint="Retry a <NOOP> once on the agent its wording points to." />
-      <Check k="stream" label="stream" hint="Server-Sent Events. Off: one JSON response." />
-      <label className="block">
-        <span className="font-mono text-xs font-medium">stop</span>
-        <span className="text-[11px] text-muted"> (one per line, up to 4)</span>
-        <textarea
-          rows={2}
-          className="mt-0.5 w-full rounded border border-line-strong p-1.5 font-mono text-xs"
-          value={s.stop.join('\n')}
-          onChange={(e) => update({ stop: e.target.value.split('\n').slice(0, 4) })}
-        />
-      </label>
-      <label className="block">
-        <span className="font-mono text-xs font-medium">response_format</span>
-        <select
-          className="mt-0.5 block h-8 w-full rounded border border-line-strong px-1.5 text-sm"
-          value={s.responseFormat}
-          onChange={(e) => update({ responseFormat: e.target.value as ChatSettings['responseFormat'] })}
-        >
-          <option value="text">text (default, not sent)</option>
-          <option value="json_object">json_object</option>
-          <option value="json_schema">json_schema</option>
-        </select>
-      </label>
-      {s.responseFormat === 'json_schema' && (
-        <div className="space-y-1">
-          <div className="flex gap-2">
-            <Input className="h-8 min-w-0 flex-1" value={s.jsonSchemaName} placeholder="name" onChange={(e) => update({ jsonSchemaName: e.target.value })} />
-            <label className="flex shrink-0 items-center gap-1 text-xs">
-              <input type="checkbox" checked={s.jsonSchemaStrict} onChange={(e) => update({ jsonSchemaStrict: e.target.checked })} /> strict
-            </label>
-          </div>
-          <textarea
-            rows={5}
-            spellCheck={false}
-            className={cn('w-full rounded border p-1.5 font-mono text-xs', schemaErr ? 'border-danger-line' : 'border-line-strong')}
-            value={s.jsonSchema}
-            onChange={(e) => update({ jsonSchema: e.target.value })}
-          />
-          {schemaErr && <p className="text-xs text-danger">{schemaErr}</p>}
-        </div>
-      )}
-    </div>
   )
 }

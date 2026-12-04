@@ -16,6 +16,8 @@ interface EnvironmentContextValue {
   baseUrl: string
   /** True when the user marked it production or /health reports a prod env. */
   isProduction: boolean
+  /** The server's general.is_write, from /health `tools`: true = live, false = dry_run, null = unknown / no database. */
+  serverWrites: boolean | null
   setActive: (id: string) => void
   addEnvironment: (env: Omit<Environment, 'id'>) => void
   updateEnvironment: (id: string, patch: Partial<Omit<Environment, 'id'>>) => void
@@ -31,6 +33,8 @@ export function EnvironmentProvider({ children }: { children: ReactNode }) {
   const active = environments.find((e) => e.id === activeId) ?? environments[0]
   const health = useHealth(active.url)
   const isProduction = active.production || isProductionEnvName(health.data?.env)
+  const tools = health.data?.tools
+  const serverWrites = tools === 'live' ? true : tools === 'dry_run' ? false : null
 
   const persist = useCallback((next: Environment[]) => {
     setEnvironments(next)
@@ -78,12 +82,13 @@ export function EnvironmentProvider({ children }: { children: ReactNode }) {
       active,
       baseUrl: active.url,
       isProduction,
+      serverWrites,
       setActive,
       addEnvironment,
       updateEnvironment,
       removeEnvironment,
     }),
-    [environments, active, isProduction, setActive, addEnvironment, updateEnvironment, removeEnvironment],
+    [environments, active, isProduction, serverWrites, setActive, addEnvironment, updateEnvironment, removeEnvironment],
   )
 
   return <EnvironmentContext.Provider value={value}>{children}</EnvironmentContext.Provider>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError } from '@/lib/api'
 import { sendChat, type ChatMessage, type ChatRequest, type ReplyMeta } from '@/lib/chat'
-import type { ChatSettings } from '@/lib/settings'
+import { UUID_RE, type ChatSettings } from '@/lib/settings'
 import type { SelectedThread } from '@/lib/types'
 import { isNoop } from '@/components/conversation/MessageBubble'
 
@@ -18,7 +18,7 @@ export interface Turn {
   endedAt: number | null
   agent: string
   model: string
-  stored: boolean // store was on for this turn
+  stored: boolean // the server was writing when this turn was sent (so a reply should come back saved)
   /** Kept for the Part 3 inspector. */
   request: ChatRequest
   rawEvents: string[]
@@ -32,6 +32,8 @@ export interface SendContext {
   thread: SelectedThread | null
   settings: ChatSettings
   nodeData: Record<string, unknown> | null
+  /** The server's general.is_write (from /health); writes, the guard on/off and reroute are server settings now. */
+  serverWrites: boolean | null
 }
 
 export function buildRequest(ctx: SendContext, messages: ChatMessage[]): ChatRequest {
@@ -45,41 +47,15 @@ export function buildRequest(ctx: SendContext, messages: ChatMessage[]): ChatReq
     else body.email_thread_key = t.key
     body.channel = t.channel
   }
-  if (t && s.store) {
-    body.store = true
-    body.sent_by = 'chat-tester'
-  }
-  body.use_tools = s.useTools
+  const cadence = s.cadenceId.trim()
+  if (t && UUID_RE.test(cadence)) body.cadence_id = cadence
   if (ctx.nodeData) body.node_data = ctx.nodeData
-  if (s.guardModel) {
-    body.is_guard_apply = true
-    body.guard_model = s.guardModel
-    body.guard_reasoning_effort = s.guardReasoningEffort
-  }
-  body.record_opt_out = s.recordOptOut
-  body.opt_out_gate = s.optOutGate
-  body.reroute_noop = s.rerouteNoop
-  body.empty_retries = s.emptyRetries
-  if (s.temperature != null) body.temperature = s.temperature
-  if (s.topP != null) body.top_p = s.topP
-  if (s.topK != null) body.top_k = s.topK
+  // Used only when the server's guard is on (ai-agent-config general.is_guard_apply); unset: its first guard model.
+  if (s.guardModel) body.guard_model = s.guardModel
+  body.guard_reasoning_effort = s.guardReasoningEffort
   body.reasoning_effort = s.reasoningEffort
-  if (s.maxTokens != null) body.max_tokens = s.maxTokens
-  const stop = s.stop.map((x) => x).filter((x) => x.length > 0).slice(0, 4)
-  if (stop.length) body.stop = stop
-  if (s.responseFormat === 'json_object') body.response_format = { type: 'json_object' }
-  if (s.responseFormat === 'json_schema') {
-    let schema: unknown = {}
-    try {
-      schema = JSON.parse(s.jsonSchema)
-    } catch {
-      /* validated in UI */
-    }
-    body.response_format = {
-      type: 'json_schema',
-      json_schema: { name: s.jsonSchemaName || 'reply', schema, strict: s.jsonSchemaStrict },
-    }
-  }
+  // temperature, top_p, top_k, max_tokens and empty_retries are per model in ai-agent-config, not request fields.
+  // No stop / response_format: the server always replies in plain text.
   return body
 }
 
@@ -122,7 +98,7 @@ export function useChatSession(resetKey: string) {
         endedAt: null,
         agent: ctx.settings.agent ?? 'general',
         model: ctx.settings.model ?? '',
-        stored: !!request.store,
+        stored: !!ctx.thread && ctx.serverWrites === true,
         request,
         rawEvents: [],
         response: null,
